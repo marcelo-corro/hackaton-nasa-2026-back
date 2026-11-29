@@ -2,7 +2,14 @@ import json
 
 import numpy as np
 
-from firecal.lineas_electricas import TOPE_KM, agregar_lineas, leer_lineas, linea_mas_cercana, voltaje_kv
+from firecal.lineas_electricas import (
+    TOPE_KM,
+    agregar_lineas,
+    fuente_lineas,
+    leer_lineas,
+    linea_mas_cercana,
+    voltaje_kv,
+)
 
 
 def _overpass(tmp_path):
@@ -67,6 +74,7 @@ def test_agregar_lineas_con_datos(tmp_path) -> None:
     assert inc[0].keys() == {"id", "lat", "lon"}  # no modifica la entrada
     assert bloque["disponible"] is True and bloque["tope_km"] == TOPE_KM and bloque["lineas"] == 2
     assert bloque["tipos"] == ["distribucion", "transmision"] and bloque["osm_al"] == "2026-11-28T10:00:00Z"
+    assert bloque["fuente"] == "OpenStreetMap (ODbL), power=line y power=minor_line"
     assert "no están todas" in bloque["nota"]
     json.dumps(salida)  # tiene que ser serializable (nada de NaN ni tipos numpy)
 
@@ -108,3 +116,13 @@ def test_margen_de_la_comuna_incluye_1_9_km_y_excluye_2_5_km() -> None:
         crs=CRS_METRICO).to_crs("EPSG:4326")
     r = lineas_por_comuna(lineas, comuna.to_crs("EPSG:4326"))
     assert [f["properties"]["nombre"] for f in r["X"]["features"]] == ["a 1,9 km"]
+
+
+def test_fuente_segun_tipos_presentes(tmp_path) -> None:
+    assert fuente_lineas(["transmision"]) == "OpenStreetMap (ODbL), power=line"
+    assert fuente_lineas(["distribucion", "transmision"]) == "OpenStreetMap (ODbL), power=line y power=minor_line"
+    assert fuente_lineas(["distribucion"]) == "OpenStreetMap (ODbL), power=minor_line"
+    # Solo transmisión descargada (sin --incluir-distribucion): el bloque no debe decir minor_line
+    solo = leer_lineas(_overpass(tmp_path)).query("tipo == 'transmision'")
+    _, bloque = agregar_lineas([{"id": "a", "lat": -33.0, "lon": -71.5}], solo)
+    assert bloque["fuente"] == "OpenStreetMap (ODbL), power=line" and bloque["tipos"] == ["transmision"]

@@ -475,7 +475,8 @@ de un archivo es el `i` del otro. El fijo cambia solo cuando cambia la grilla o 
   - `linea_electrica_kv`: voltaje en kV si OSM lo trae; `null` si no figura (frecuente en distribución).
   - `linea_electrica_tipo`: `"transmision"` (`power=line`) o `"distribucion"` (`power=minor_line`); `null` sin línea.
 - Por defecto solo van las líneas de **transmisión** (`power=line`). La distribución (`power=minor_line`) es mucho
-  más grande y se suma con `scripts/11b_descargar_lineas.py --incluir-distribucion`; `tipos` dice qué hay.
+  más grande y se suma con `scripts/11b_descargar_lineas.py --incluir-distribucion`; `tipos` dice qué hay y
+  `fuente` nombra solo las etiquetas presentes (`power=line`, o `power=line y power=minor_line`).
 - **Cómo mostrarlo:** como "línea eléctrica **conocida** a X km", nunca como "sin riesgo eléctrico". OSM es
   colaborativo y no está completo (sobre todo la distribución rural): que no aparezca una línea no quiere decir que no
   exista. Mostrar `lineas_electricas.nota` junto al dato. Ningún umbral de "peligro" está definido: la distancia desde
@@ -485,8 +486,8 @@ de un archivo es el `i` del otro. El fijo cambia solo cuando cambia la grilla o 
 ### Trazado por comuna: `lineas/{region_id}.geojson` (paso 17)
 
 - El manifest suma `lineas`: `{"disponible": true, "carpeta": "lineas/", "comunas": ["05301", ...], "fuente", "tipos",
-  "osm_al", "margen_m": 2000, "simplificado_m": 20, "nota"}`. **Sin la clave `lineas`** (no se pudieron bajar las
-  líneas) el front no muestra la capa.
+  "osm_al", "margen_m": 2000, "simplificado_m": 20, "nota"}` (`fuente` y `tipos` como en el bloque de arriba).
+  **Sin la clave `lineas`** (no se pudieron bajar las líneas) el front no muestra la capa.
 - Cada archivo es un `FeatureCollection` de `LineString` (EPSG:4326, 4 decimales) con `properties`
   `{tipo, kv, nombre}` (`kv` y `nombre` pueden ser `null`). Las líneas van recortadas al polígono de la comuna más
   2 km de margen y simplificadas a ~20 m.

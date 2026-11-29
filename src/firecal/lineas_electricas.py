@@ -41,6 +41,15 @@ def voltaje_kv(texto: str | None) -> float:
     return max(valores) if valores else float("nan")
 
 
+ETIQUETA_OSM = {v: k for k, v in TIPO_LINEA.items()}  # "transmision" -> "line"
+
+
+def fuente_lineas(tipos) -> str:
+    """Texto de `fuente` según los tipos realmente presentes: solo transmisión -> "power=line"; ambos -> los dos."""
+    etiquetas = [f"power={ETIQUETA_OSM[t]}" for t in ("transmision", "distribucion") if t in set(tipos)]
+    return "OpenStreetMap (ODbL)" + (", " + " y ".join(etiquetas) if etiquetas else "")
+
+
 def leer_lineas(ruta: Path) -> gpd.GeoDataFrame:
     """Respuesta JSON de Overpass → líneas con `tipo`, `voltaje_kv` y `nombre`, en EPSG:4326."""
     datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
@@ -111,8 +120,8 @@ def agregar_lineas(incendios: list[dict], lineas: gpd.GeoDataFrame | None) -> tu
         salida.append({**inc, "linea_electrica_km": _numero(fila["km"]),
                        "linea_electrica_kv": None if kv is None else round(kv),
                        "linea_electrica_tipo": _texto(fila["tipo"])})
-    bloque = {"disponible": True, "fuente": "OpenStreetMap (ODbL), power=line y power=minor_line",
-              "tipos": sorted(set(lineas["tipo"])), "tope_km": TOPE_KM, "osm_al": lineas.attrs.get("osm_al"),
+    bloque = {"disponible": True, "fuente": fuente_lineas(lineas["tipo"]), "tipos": sorted(set(lineas["tipo"])),
+              "tope_km": TOPE_KM, "osm_al": lineas.attrs.get("osm_al"),
               "lineas": int(len(lineas)), "nota": nota}
     return salida, bloque
 

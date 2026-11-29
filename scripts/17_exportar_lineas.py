@@ -24,7 +24,13 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 sys.stdout.reconfigure(encoding="utf-8")
 from firecal import config  # noqa: E402
-from firecal.lineas_electricas import BUFFER_COMUNA_M, SIMPLIFICAR_M, leer_lineas, lineas_por_comuna  # noqa: E402
+from firecal.lineas_electricas import (  # noqa: E402
+    BUFFER_COMUNA_M,
+    SIMPLIFICAR_M,
+    fuente_lineas,
+    leer_lineas,
+    lineas_por_comuna,
+)
 
 CARPETA = "lineas"
 NOTA = ("Líneas eléctricas conocidas de OpenStreetMap (colaborativo): no están todas, sobre todo las de distribución "
@@ -53,7 +59,7 @@ def main() -> int:
     for rid, fc in por_comuna.items():
         (destino / f"{rid}.geojson").write_text(json.dumps(fc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     m["lineas"] = {"disponible": True, "carpeta": f"{CARPETA}/", "comunas": sorted(por_comuna),
-                   "fuente": "OpenStreetMap (ODbL), power=line y power=minor_line", "tipos": sorted(set(lineas["tipo"])),
+                   "fuente": fuente_lineas(lineas["tipo"]), "tipos": sorted(set(lineas["tipo"])),
                    "osm_al": lineas.attrs.get("osm_al"), "margen_m": BUFFER_COMUNA_M, "simplificado_m": SIMPLIFICAR_M,
                    "nota": NOTA}
     ruta_manifest.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
