@@ -150,6 +150,7 @@ Solo los bloques que tocan las 36 comunas continentales de la región.
 | Copernicus DEM GLO-30 | Elevación a 30 m (para la pendiente) | `https://copernicus-dem-30m.s3.amazonaws.com/` (6 bloques de 1°) | Licencia Copernicus DEM: uso libre con la atribución de abajo |
 | WUI global (Schug et al. 2023) v1.1 | Interfaz urbano-forestal a 10 m, ~2020, 8 clases (1-4 WUI) | `https://zenodo.org/records/7941460` (zip `SA.zip`; se leyeron solo 9 bloques por rango HTTP, 12 MB de 1,7 GB) | CC BY 4.0 |
 | OpenStreetMap (caminos) | 66.243 vías de la Región de Valparaíso (autopista a huella rural), datos al 15-11-2026, para el modelo B | Overpass API `https://overpass-api.de/api/interpreter`, por límite administrativo `ISO3166-2=CL-VS` (consulta exacta en el registro) | ODbL: citar "© colaboradores de OpenStreetMap" |
+| OpenStreetMap (líneas eléctricas) | Líneas `power=line` (transmisión y subtransmisión) de todo Chile; opcional `power=minor_line` (distribución). Para decir a qué distancia queda la línea conocida más cercana de cada incendio activo (contrato 0.10). OSM es colaborativo y **no está completo** | Overpass API `https://overpass-api.de/api/interpreter`, por área `ISO3166-1=CL` (consulta exacta en el registro; `scripts/11b_descargar_lineas.py`; se renueva cada 30 días) | ODbL: citar "© colaboradores de OpenStreetMap" |
 
 **Citas:**
 - Zanaga, D. et al. (2022). *ESA WorldCover 10 m 2021 v200*. Zenodo. https://doi.org/10.5281/zenodo.7254221

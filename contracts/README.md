@@ -1,8 +1,12 @@
-# Contrato back → front · versión 0.9
+# Contrato back → front · versión 0.10
 
 > Guía para quien hace el front: [docs/guia_front.md](../docs/guia_front.md).
 
 **Cambios**
+- 0.10 (29-11-2026): **aditivo**. `avance/activos.json` suma el bloque `lineas_electricas` y, en cada incendio,
+  `linea_electrica_km`, `linea_electrica_kv` y `linea_electrica_tipo`: la línea eléctrica **conocida** (OpenStreetMap)
+  más cercana al incendio. Cerca de una línea el humo puede provocar arcos eléctricos y no se puede combatir ni lanzar
+  agua. Detalle al final.
 - 0.9 (22-11-2026): **aditivo**. Sectores en formato compacto: `sectores/fijo/{region_id}.json` (grilla y capas, no
   cambia a diario) y `sectores/dia/{region_id}.json` (modelo B, historial y rasgos), en columnas; ~6 veces menos que
   el GeoJSON, para llevar los sectores a más regiones. El manifest suma `archivos.sectores_fijo`,
@@ -452,3 +456,26 @@ de un archivo es el `i` del otro. El fijo cambia solo cuando cambia la grilla o 
 - `rasgos[i]` es el índice en `combinaciones` (cada combinación de rasgos presente en la comuna, con su `exposicion` y
   sus recomendaciones por horizonte, que ya suman las del clima de la comuna).
 - No trae `prob_fuego_24h`: es la probabilidad de la comuna a 24 h (`riesgo/ultimo.json`) × `prob_si_fuego_en_comuna`.
+
+## v0.10 · Línea eléctrica conocida más cercana a cada incendio activo (`avance/activos.json`)
+
+```json
+{"lineas_electricas": {"disponible": true, "fuente": "OpenStreetMap (ODbL), power=line", "tipos": ["transmision"],
+                       "tope_km": 50.0, "osm_al": "2026-11-28T10:00:00Z", "lineas": 12345, "nota": "Líneas eléctricas conocidas ..."},
+ "incendios": [{"id": "05301-20261113-123", "...": "campos de la v0.7",
+                "linea_electrica_km": 1.4, "linea_electrica_kv": 220, "linea_electrica_tipo": "transmision"}]}
+```
+
+- `lineas_electricas.disponible`: **si es `false`** (no se pudieron bajar las líneas ese día) los incendios no traen los
+  campos `linea_electrica_*` y el front **no debe mostrar nada** sobre líneas (ni "sin líneas").
+- Con `disponible: true`, cada incendio trae:
+  - `linea_electrica_km`: distancia en línea recta, en km con 1 decimal, desde `lat`/`lon` del incendio a la línea
+    conocida más cercana; **`null` si no hay ninguna a menos de `tope_km` (50 km)**.
+  - `linea_electrica_kv`: voltaje en kV si OSM lo trae; `null` si no figura (frecuente en distribución).
+  - `linea_electrica_tipo`: `"transmision"` (`power=line`) o `"distribucion"` (`power=minor_line`); `null` sin línea.
+- Por defecto solo van las líneas de **transmisión** (`power=line`). La distribución (`power=minor_line`) es mucho
+  más grande y se suma con `scripts/11b_descargar_lineas.py --incluir-distribucion`; `tipos` dice qué hay.
+- **Cómo mostrarlo:** como "línea eléctrica **conocida** a X km", nunca como "sin riesgo eléctrico". OSM es
+  colaborativo y no está completo (sobre todo la distribución rural): que no aparezca una línea no quiere decir que no
+  exista. Mostrar `lineas_electricas.nota` junto al dato. Ningún umbral de "peligro" está definido: la distancia desde
+  la que no se puede trabajar la tiene que fijar CONAF/bomberos, no este archivo.

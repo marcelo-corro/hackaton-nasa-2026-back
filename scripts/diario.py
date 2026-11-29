@@ -74,6 +74,12 @@ def falta_avance() -> bool:
     return not (config.PROCESSED_DIR / "avance_params.json").exists()
 
 
+def lineas_por_renovar() -> bool:
+    """Líneas eléctricas (OSM) para el aviso de cada incendio: se bajan si faltan o tienen más de 30 días."""
+    ruta = config.DATA_DIR / "raw" / "osm" / "lineas_electricas_cl.json"
+    return not ruta.exists() or (time.time() - ruta.stat().st_mtime) > 30 * 86400
+
+
 def pasos(completa: bool) -> list[list[str]]:
     """Lista de pasos (script y argumentos) en orden. La carga completa suma lo que falte."""
     cargar = {
@@ -103,6 +109,8 @@ def pasos(completa: bool) -> list[list[str]]:
           ["12c_modelo_sectores", "--region", REGION, "--prueba"], ["12d_validar_alertas", "--region", REGION]]
     if cargar["avance"]:
         p.append(["14_validar_avance"])
+    if lineas_por_renovar():  # opcional: si Overpass falla, el paso avisa y sigue (los incendios salen sin ese dato)
+        p.append(["11b_descargar_lineas"])
     p += [["09_exportar"], ["13_exportar_sectores", "--region", REGION], ["15_exportar_avance"], ["16_exportar_comunas"]]
     return p
 
@@ -134,7 +142,8 @@ def resumen(hoy, tiempos: list[tuple[str, float]], errores: list[str], avisos: l
         lineas += [f"- Riesgo para el **{r['valido_para']}** (focos hasta {m.get('datos', {}).get('ultimo_dato_focos')}, "
                    f"clima hasta {m.get('datos', {}).get('clima_hasta')})",
                    f"- Comunas en nivel alto o muy alto (24 h): **{altas}** · incendios activos: **{len(a.get('incendios', []))}**",
-                   f"- Contrato {m.get('contrato')}", ""]
+                   f"- Contrato {m.get('contrato')} · líneas eléctricas (OSM): "
+                   f"{'sí' if a.get('lineas_electricas', {}).get('disponible') else 'NO disponibles'}", ""]
     except Exception as e:  # el resumen nunca debe tapar el error real
         lineas += [f"- (sin resumen de datos: {e})", ""]
     lineas += ["| Paso | Segundos |", "|---|---|"] + [f"| {n} | {s:.0f} |" for n, s in tiempos] + [""]

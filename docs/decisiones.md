@@ -2,6 +2,26 @@
 
 Registro corto de qué se decidió, cuándo y por qué. Lo nuevo va arriba.
 
+## 2026-11-29: línea eléctrica conocida más cercana a cada incendio activo (contrato 0.10)
+
+- **Problema:** en la entrevista a un brigadista de CONAF (21-11-2026) las líneas de alta tensión salieron como una de
+  las cuatro brechas de información en terreno: no están en los mapas, el humo puede provocar arcos eléctricos y cerca
+  de ellas no se puede combatir ni lanzar agua. Hasta hoy el front solo mostraba "Línea eléctrica" entre los activos
+  de ejemplo inventados del modo visión.
+- **Adoptado:** `firecal.lineas_electricas` calcula, con las líneas de OpenStreetMap, la distancia de cada incendio de
+  `avance/activos.json` a la línea conocida más cercana (campos `linea_electrica_*`, bloque `lineas_electricas`).
+  Todo Chile, cada día, sin pasos nuevos pesados: se baja una vez y se renueva cada 30 días (`11b_descargar_lineas`).
+- **Por qué OSM:** es la única fuente nacional abierta y descargable por API que encontramos. El Ministerio de Energía
+  publica su sistema de transmisión solo como referencia ("aún no incorpora la totalidad del sistema existente, en
+  especial las líneas dedicadas", Compendio Cartográfico, junio 2026). Habría que pedir la capa oficial y compararla.
+- **Límites que quedan escritos en el dato y en el contrato:** OSM no está completo (sobre todo distribución rural), así
+  que "no hay línea cerca" nunca se muestra como "no hay línea"; no se define ningún umbral de peligro (lo tienen que
+  fijar CONAF o bomberos); la distancia es en línea recta, no por camino.
+- **Paso opcional:** si Overpass falla, `11b` avisa y la actualización diaria sigue (con el archivo anterior, o sin el
+  dato: `disponible: false`). No debe impedir publicar el riesgo.
+- **Pendiente:** medir qué tan completo está OSM contra la capa del Ministerio en una región; validar con brigadistas
+  desde qué distancia les sirve el aviso; decidir si se suma la distribución (`--incluir-distribucion`).
+
 ## 2026-11-22: sectores compactos y sin recalcular lo fijo cada día (paso previo a más regiones)
 
 - **Problema:** llevar los sectores de 1 km de Valparaíso (17.953) a más regiones. De la RM a la Araucanía hay

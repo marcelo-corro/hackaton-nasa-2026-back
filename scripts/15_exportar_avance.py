@@ -31,10 +31,12 @@ sys.stdout.reconfigure(encoding="utf-8")
 from firecal import config  # noqa: E402
 from firecal.avance import ficha_avance, incendios_activos  # noqa: E402
 from firecal.export.contrato import VERSION_CONTRATO  # noqa: E402
+from firecal.lineas_electricas import agregar_lineas, leer_lineas  # noqa: E402
 from firecal.model.variables import completar_con_noaa20  # noqa: E402
 from firecal.sectores.historial import focos_con_evento  # noqa: E402
 
 RUTA = "avance/activos.json"
+RUTA_LINEAS = config.DATA_DIR / "raw" / "osm" / "lineas_electricas_cl.json"  # lo baja 11b_descargar_lineas.py
 
 
 def main() -> int:
@@ -79,6 +81,8 @@ def main() -> int:
             "dias_con_focos": inc["dias_con_focos"],
             **ficha_avance(inc, viento[viento["region_id"] == rid], params),
         })
+    # Contrato 0.10: línea eléctrica conocida más cercana a cada incendio (si 11b bajó las líneas; si no, sin el dato)
+    incendios, bloque_lineas = agregar_lineas(incendios, leer_lineas(RUTA_LINEAS) if RUTA_LINEAS.exists() else None)
     coma = lambda x: f"{x:.1f}".replace(".", ",")  # noqa: E731
     salida = {
         "contrato": VERSION_CONTRATO, "ejemplo": False,
@@ -97,6 +101,7 @@ def main() -> int:
                        "viento_fuerte_desde_ms": params["viento_fuerte_desde_ms"],
                        "acierto_45_viento_fuerte_prueba_pct": params["acierto_45_viento_fuerte_prueba_pct"],
                        "acierto_45_azar_pct": 25.0, "periodo_prueba": "2022-2026"},
+        "lineas_electricas": bloque_lineas,
         "incendios": incendios,
     }
     ruta = publico / RUTA
@@ -107,8 +112,11 @@ def main() -> int:
     m["archivos"]["avance"] = RUTA
     ruta_manifest.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
     fuertes = sum(i["mostrar_flecha"] for i in incendios)
+    cerca = sum(1 for i in incendios if i.get("linea_electrica_km") is not None)
     print(f"{len(incendios)} incendios activos (focos hasta {info['ultimo_dato']}); {fuertes} con flecha de viento; "
-          f"región 05: {sum(i['region_id'].startswith('05') for i in incendios)} -> {ruta}")
+          f"región 05: {sum(i['region_id'].startswith('05') for i in incendios)}; "
+          + (f"{cerca} con una línea eléctrica conocida a menos de {bloque_lineas['tope_km']:.0f} km"
+             if bloque_lineas["disponible"] else "sin datos de líneas eléctricas") + f" -> {ruta}")
     return 0
 
 

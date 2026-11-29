@@ -1,0 +1,117 @@
+"""Líneas eléctricas conocidas (OpenStreetMap) y distancia de cada incendio activo a la más cercana.
+
+Por qué: en un incendio, cerca de una línea de alta tensión el humo puede provocar arcos eléctricos y no se puede
+combatir ni lanzar agua (entrevista a un brigadista de CONAF, 21-11-2026). Los mapas de terreno no las traen.
+
+Qué es y qué NO es:
+- Son las líneas que alguien dibujó en OpenStreetMap con `power=line` (transmisión y subtransmisión) y, si se pide,
+  `power=minor_line` (distribución). OSM no está completo: sobre todo la distribución rural puede faltar.
+- Por eso "no hay línea cerca" NUNCA quiere decir "no hay línea". El texto que llega al usuario dice "línea conocida".
+- Distancia en línea recta desde el centro de los focos más recientes del incendio, sobre UTM 19S (EPSG:32719); el
+  error de escala en Chile continental es menor al 1 %.
+
+Entrada: respuesta JSON de Overpass (`out geom`) que baja scripts/11b_descargar_lineas.py.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import shapely
+
+CRS_METRICO = "EPSG:32719"
+TIPO_LINEA = {"line": "transmision", "minor_line": "distribucion"}
+TOPE_KM = 50.0  # más lejos que esto se informa "ninguna conocida a menos de 50 km"
+DECIMALES_KM = 1
+
+
+def voltaje_kv(texto: str | None) -> float:
+    """Voltaje de la etiqueta `voltage` de OSM, en kV (el mayor si hay varios: "220000;110000"). NaN si no se entiende."""
+    if not texto:
+        return float("nan")
+    valores = []
+    for numero in re.findall(r"\d+(?:[.,]\d+)?", texto):
+        v = float(numero.replace(",", "."))
+        valores.append(v / 1000 if v >= 1000 else v)  # OSM guarda volts; algunos ponen kV
+    return max(valores) if valores else float("nan")
+
+
+def leer_lineas(ruta: Path) -> gpd.GeoDataFrame:
+    """Respuesta JSON de Overpass → líneas con `tipo`, `voltaje_kv` y `nombre`, en EPSG:4326."""
+    datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    geoms, tipos, kv, nombres = [], [], [], []
+    for e in datos["elements"]:
+        if e.get("type") != "way" or len(e.get("geometry", [])) < 2:
+            continue
+        etiquetas = e.get("tags", {})
+        if etiquetas.get("power") not in TIPO_LINEA:
+            continue
+        geoms.append(shapely.linestrings([(p["lon"], p["lat"]) for p in e["geometry"]]))
+        tipos.append(TIPO_LINEA[etiquetas["power"]])
+        kv.append(voltaje_kv(etiquetas.get("voltage")))
+        nombres.append(etiquetas.get("name"))
+    tabla = gpd.GeoDataFrame({"tipo": tipos, "voltaje_kv": kv, "nombre": nombres}, geometry=geoms, crs="EPSG:4326")
+    tabla.attrs["osm_al"] = datos.get("osm3s", {}).get("timestamp_osm_base")
+    return tabla
+
+
+def linea_mas_cercana(lat: np.ndarray, lon: np.ndarray, lineas: gpd.GeoDataFrame) -> pd.DataFrame:
+    """Por punto: km a la línea conocida más cercana, su voltaje (kV, NaN si no figura) y su tipo.
+
+    Más allá de TOPE_KM, la distancia queda en NaN (y el tipo en None).
+    """
+    puntos = gpd.GeoSeries(gpd.points_from_xy(np.asarray(lon, float), np.asarray(lat, float)), crs="EPSG:4326")
+    n = len(puntos)
+    vacio = pd.DataFrame({"km": np.full(n, np.nan), "kv": np.full(n, np.nan), "tipo": pd.Series([None] * n, dtype=object)})
+    if n == 0 or len(lineas) == 0:
+        return vacio
+    plano = lineas.to_crs(CRS_METRICO).reset_index(drop=True)
+    arbol = shapely.STRtree(plano.geometry.values)
+    pares, dist = arbol.query_nearest(puntos.to_crs(CRS_METRICO).values, return_distance=True, all_matches=False)
+    km = np.full(n, np.nan)
+    kv = np.full(n, np.nan)
+    tipo: list[str | None] = [None] * n
+    for i_punto, i_linea, d in zip(pares[0], pares[1], dist):
+        if d / 1000 <= TOPE_KM:
+            km[i_punto] = round(d / 1000, DECIMALES_KM)
+            kv[i_punto] = plano["voltaje_kv"].iat[i_linea]
+            tipo[i_punto] = plano["tipo"].iat[i_linea]
+    return pd.DataFrame({"km": km, "kv": kv, "tipo": pd.Series(tipo, dtype=object)})
+
+
+def _numero(x: float) -> float | None:
+    return None if x is None or (isinstance(x, float) and np.isnan(x)) else float(x)
+
+
+def _texto(x: object) -> str | None:
+    """pandas guarda los vacíos como NaN, que en JSON no es válido: se vuelve a None."""
+    return x if isinstance(x, str) else None
+
+
+def agregar_lineas(incendios: list[dict], lineas: gpd.GeoDataFrame | None) -> tuple[list[dict], dict]:
+    """Suma `linea_electrica_km`, `linea_electrica_kv` y `linea_electrica_tipo` a cada incendio (copias).
+
+    Devuelve los incendios y el bloque `lineas_electricas` del archivo. Sin líneas (`None`) no se agrega nada a los
+    incendios y el bloque dice `disponible: false`: el front no debe mostrar nada, ni "sin líneas".
+    Con líneas, un incendio sin ninguna a menos de TOPE_KM queda con `linea_electrica_km: null`.
+    """
+    nota = ("Líneas eléctricas conocidas de OpenStreetMap (colaborativo): no están todas, sobre todo las de "
+            "distribución en zonas rurales. Que no aparezca una línea cerca no quiere decir que no exista.")
+    if lineas is None:
+        return incendios, {"disponible": False}
+    cercana = linea_mas_cercana(np.array([i["lat"] for i in incendios]), np.array([i["lon"] for i in incendios]), lineas)
+    salida = []
+    for inc, (_, fila) in zip(incendios, cercana.iterrows()):
+        kv = _numero(fila["kv"])
+        salida.append({**inc, "linea_electrica_km": _numero(fila["km"]),
+                       "linea_electrica_kv": None if kv is None else round(kv),
+                       "linea_electrica_tipo": _texto(fila["tipo"])})
+    bloque = {"disponible": True, "fuente": "OpenStreetMap (ODbL), power=line y power=minor_line",
+              "tipos": sorted(set(lineas["tipo"])), "tope_km": TOPE_KM, "osm_al": lineas.attrs.get("osm_al"),
+              "lineas": int(len(lineas)), "nota": nota}
+    return salida, bloque
