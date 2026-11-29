@@ -88,3 +88,23 @@ def test_lineas_por_comuna_recorta_y_omite_comunas_sin_lineas(tmp_path) -> None:
     xs = [c[0] for c in f[0]["geometry"]["coordinates"]]
     assert min(xs) > -71.5 and max(xs) < -71.4  # recortada (margen de 2 km), no la línea entera
     json.dumps(r)  # JSON válido (sin NaN)
+
+
+def test_margen_de_la_comuna_incluye_1_9_km_y_excluye_2_5_km() -> None:
+    """Con el polígono simplificado antes del buffer, el margen de 2 km se sigue respetando."""
+    import geopandas as gpd
+    from shapely.geometry import LineString, box
+
+    from firecal.lineas_electricas import BUFFER_COMUNA_M, CRS_METRICO, lineas_por_comuna
+
+    assert BUFFER_COMUNA_M == 2000
+    # Comuna cuadrada de 10 km en UTM 19S (cerca de Valparaíso); líneas norte-sur al oeste del borde izquierdo
+    x0, y0 = 260_000, 6_340_000
+    comuna = gpd.GeoDataFrame({"region_id": ["X"]}, geometry=[box(x0, y0, x0 + 10_000, y0 + 10_000)], crs=CRS_METRICO)
+    lineas = gpd.GeoDataFrame(
+        {"tipo": ["transmision", "transmision"], "voltaje_kv": [110.0, 220.0], "nombre": ["a 1,9 km", "a 2,5 km"]},
+        geometry=[LineString([(x0 - 1_900, y0 + 1_000), (x0 - 1_900, y0 + 9_000)]),
+                  LineString([(x0 - 2_500, y0 + 1_000), (x0 - 2_500, y0 + 9_000)])],
+        crs=CRS_METRICO).to_crs("EPSG:4326")
+    r = lineas_por_comuna(lineas, comuna.to_crs("EPSG:4326"))
+    assert [f["properties"]["nombre"] for f in r["X"]["features"]] == ["a 1,9 km"]
