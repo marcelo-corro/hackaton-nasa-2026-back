@@ -6,7 +6,8 @@
 - 0.10 (29-11-2026): **aditivo**. `avance/activos.json` suma el bloque `lineas_electricas` y, en cada incendio,
   `linea_electrica_km`, `linea_electrica_kv` y `linea_electrica_tipo`: la línea eléctrica **conocida** (OpenStreetMap)
   más cercana al incendio. Cerca de una línea el humo puede provocar arcos eléctricos y no se puede combatir ni lanzar
-  agua. Detalle al final.
+  agua. Además `lineas/{region_id}.geojson`: el trazado de las líneas conocidas recortado por comuna, para que los
+  bomberos de cada municipalidad lo vean en el mapa y planifiquen. Detalle al final.
 - 0.9 (22-11-2026): **aditivo**. Sectores en formato compacto: `sectores/fijo/{region_id}.json` (grilla y capas, no
   cambia a diario) y `sectores/dia/{region_id}.json` (modelo B, historial y rasgos), en columnas; ~6 veces menos que
   el GeoJSON, para llevar los sectores a más regiones. El manifest suma `archivos.sectores_fijo`,
@@ -479,3 +480,15 @@ de un archivo es el `i` del otro. El fijo cambia solo cuando cambia la grilla o 
   colaborativo y no está completo (sobre todo la distribución rural): que no aparezca una línea no quiere decir que no
   exista. Mostrar `lineas_electricas.nota` junto al dato. Ningún umbral de "peligro" está definido: la distancia desde
   la que no se puede trabajar la tiene que fijar CONAF/bomberos, no este archivo.
+
+
+### Trazado por comuna: `lineas/{region_id}.geojson` (paso 17)
+
+- El manifest suma `lineas`: `{"disponible": true, "carpeta": "lineas/", "comunas": ["05301", ...], "fuente", "tipos",
+  "osm_al", "margen_m": 2000, "simplificado_m": 20, "nota"}`. **Sin la clave `lineas`** (no se pudieron bajar las
+  líneas) el front no muestra la capa.
+- Cada archivo es un `FeatureCollection` de `LineString` (EPSG:4326, 4 decimales) con `properties`
+  `{tipo, kv, nombre}` (`kv` y `nombre` pueden ser `null`). Las líneas van recortadas al polígono de la comuna más
+  2 km de margen y simplificadas a ~20 m.
+- Solo existen archivos de las comunas listadas en `lineas.comunas`. Una comuna sin archivo quiere decir "OSM no
+  tiene líneas registradas ahí", **no** "no hay líneas": mostrarlo así y con `lineas.nota`.

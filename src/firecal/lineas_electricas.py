@@ -115,3 +115,45 @@ def agregar_lineas(incendios: list[dict], lineas: gpd.GeoDataFrame | None) -> tu
               "tipos": sorted(set(lineas["tipo"])), "tope_km": TOPE_KM, "osm_al": lineas.attrs.get("osm_al"),
               "lineas": int(len(lineas)), "nota": nota}
     return salida, bloque
+
+
+BUFFER_COMUNA_M = 2000.0  # se muestra un poco más allá del límite: una línea que pasa justo afuera también importa
+SIMPLIFICAR_M = 20.0  # tolerancia de simplificación: a esa escala el trazado se ve igual y el archivo pesa mucho menos
+DECIMALES_COORD = 4  # ~11 m
+
+
+def lineas_por_comuna(lineas: gpd.GeoDataFrame, comunas: gpd.GeoDataFrame) -> dict[str, dict]:
+    """Líneas recortadas a cada comuna (con 2 km de margen) como GeoJSON FeatureCollection, solo comunas con líneas.
+
+    `comunas` trae `region_id` (código de comuna) y su polígono. Cada línea sale con `tipo`, `kv` y `nombre`. El
+    trazado se simplifica a ~20 m y las coordenadas se redondean a 4 decimales; el orden es determinista.
+    """
+    if len(lineas) == 0 or len(comunas) == 0:
+        return {}
+    ln = lineas.to_crs(CRS_METRICO).reset_index(drop=True)
+    arbol = shapely.STRtree(ln.geometry.values)
+    salida: dict[str, dict] = {}
+    for rid, poligono in sorted(zip(comunas["region_id"].astype(str), comunas.to_crs(CRS_METRICO).geometry)):
+        zona = poligono.buffer(BUFFER_COMUNA_M)
+        features = []
+        for i in sorted(arbol.query(zona, predicate="intersects")):
+            recorte = ln.geometry.iat[i].intersection(zona)
+            if recorte.is_empty:
+                continue
+            recorte = recorte.simplify(SIMPLIFICAR_M)
+            piezas = list(recorte.geoms) if hasattr(recorte, "geoms") else [recorte]
+            kv = _numero(ln["voltaje_kv"].iat[i])
+            for pieza in piezas:
+                if pieza.geom_type != "LineString" or pieza.is_empty:
+                    continue
+                g = gpd.GeoSeries([pieza], crs=CRS_METRICO).to_crs("EPSG:4326").iat[0]
+                coords = [[round(x, DECIMALES_COORD), round(y, DECIMALES_COORD)] for x, y in g.coords]
+                if len(coords) < 2:
+                    continue
+                features.append({"type": "Feature",
+                                 "properties": {"tipo": ln["tipo"].iat[i], "kv": None if kv is None else round(kv),
+                                                "nombre": _texto(ln["nombre"].iat[i])},
+                                 "geometry": {"type": "LineString", "coordinates": coords}})
+        if features:
+            salida[rid] = {"type": "FeatureCollection", "features": features}
+    return salida

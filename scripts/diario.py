@@ -111,7 +111,7 @@ def pasos(completa: bool) -> list[list[str]]:
         p.append(["14_validar_avance"])
     if lineas_por_renovar():  # opcional: si Overpass falla, el paso avisa y sigue (los incendios salen sin ese dato)
         p.append(["11b_descargar_lineas"])
-    p += [["09_exportar"], ["13_exportar_sectores", "--region", REGION], ["15_exportar_avance"], ["16_exportar_comunas"]]
+    p += [["09_exportar"], ["13_exportar_sectores", "--region", REGION], ["15_exportar_avance"], ["16_exportar_comunas"], ["17_exportar_lineas"]]
     return p
 
 

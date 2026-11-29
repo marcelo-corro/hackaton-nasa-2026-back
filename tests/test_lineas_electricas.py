@@ -69,3 +69,22 @@ def test_agregar_lineas_con_datos(tmp_path) -> None:
     assert bloque["tipos"] == ["distribucion", "transmision"] and bloque["osm_al"] == "2026-11-28T10:00:00Z"
     assert "no están todas" in bloque["nota"]
     json.dumps(salida)  # tiene que ser serializable (nada de NaN ni tipos numpy)
+
+
+def test_lineas_por_comuna_recorta_y_omite_comunas_sin_lineas(tmp_path) -> None:
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    from firecal.lineas_electricas import lineas_por_comuna
+
+    lineas = leer_lineas(_overpass(tmp_path))
+    comunas = gpd.GeoDataFrame({"region_id": ["A", "B"]},
+                               geometry=[box(-71.47, -33.05, -71.43, -32.95), box(-60.0, -40.0, -59.9, -39.9)],
+                               crs="EPSG:4326")
+    r = lineas_por_comuna(lineas, comunas)
+    assert list(r) == ["A"]  # B no tiene líneas: sin archivo
+    f = r["A"]["features"]
+    assert len(f) == 1 and f[0]["properties"] == {"tipo": "transmision", "kv": 220, "nombre": "Línea A"}
+    xs = [c[0] for c in f[0]["geometry"]["coordinates"]]
+    assert min(xs) > -71.5 and max(xs) < -71.4  # recortada (margen de 2 km), no la línea entera
+    json.dumps(r)  # JSON válido (sin NaN)
